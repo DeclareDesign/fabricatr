@@ -1,3 +1,9 @@
+# fabricatr (development version)
+
+* `potential_outcomes()` names each column by the labels of a factor condition when the factor is crossed with a condition of another type. It used the factor's integer codes, so `conditions = list(A = factor(c("2", "1"), levels = c("2", "1")), Z = 0:1)` stored the A = "2" outcomes under `Y_A_1_*` and the reverse, and `reveal_outcomes()` returned the wrong arm without any error. A single factor condition was named correctly.
+
+* `potential_outcomes()` refuses conditions that would give two columns the same name, such as a repeated value, rather than keeping only the last.
+
 # fabricatr 2.0.0
 
 fabricatr 2.0.0 is a rewrite of the package on dplyr, tibble, purrr, and rlang, with the same exported functions as 1.0.2. The vignette `vignette("fabricatr2.0")` walks through every difference; the list below is the summary.

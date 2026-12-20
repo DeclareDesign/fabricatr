@@ -135,6 +135,45 @@ test_that("a factorial reveal picks the right cell and keeps its type", {
   expect_identical(as.character(revealed), wanted)
 })
 
+test_that("a factor beside an integer condition is named by its labels", {
+  d <- fabricate(
+    N = 4, U = 1:4,
+    potential_outcomes(Y ~ U + 10 * (A == "2") + Z,
+                       conditions = list(A = factor(c("2", "1"),
+                                                    levels = c("2", "1")),
+                                         Z = 0:1))
+  )
+  expect_identical(d$Y_A_1_Z_0, c(1, 2, 3, 4))
+  expect_identical(d$Y_A_2_Z_0, c(11, 12, 13, 14))
+  expect_identical(d$Y_A_1_Z_1, c(2, 3, 4, 5))
+  expect_identical(d$Y_A_2_Z_1, c(12, 13, 14, 15))
+
+  revealed <- fabricate(data = d, A = c("1", "2", "1", "2"), Z = c(0, 0, 1, 1),
+                        Yobs = reveal_outcomes(Y ~ A + Z))$Yobs
+  expect_identical(revealed, c(1, 12, 4, 15))
+})
+
+test_that("nonnumeric factor labels beside an integer condition reveal", {
+  d <- fabricate(
+    N = 4, U = 1:4,
+    potential_outcomes(Y ~ U + 10 * (A == "hi") + Z,
+                       conditions = list(A = factor(c("lo", "hi")), Z = 0:1))
+  )
+  expect_named(d, c("ID", "U", "Y_A_lo_Z_0", "Y_A_hi_Z_0",
+                    "Y_A_lo_Z_1", "Y_A_hi_Z_1"))
+  revealed <- fabricate(data = d, A = c("lo", "hi", "lo", "hi"),
+                        Z = c(0, 0, 1, 1),
+                        Yobs = reveal_outcomes(Y ~ A + Z))$Yobs
+  expect_identical(revealed, c(1, 12, 4, 15))
+})
+
+test_that("conditions that give the same column name are refused", {
+  expect_error(
+    fabricate(N = 2, potential_outcomes(Y ~ Z, conditions = list(Z = c(1, 1)))),
+    "same potential outcome column `Y_Z_1`"
+  )
+})
+
 test_that("potential_outcomes needs an outcome name on the LHS", {
   expect_error(potential_outcomes(~ Z * 2), "LHS of the formula")
 })

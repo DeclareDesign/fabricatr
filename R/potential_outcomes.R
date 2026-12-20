@@ -61,8 +61,17 @@ potential_outcomes <- function(x, conditions = list(Z = c(0, 1)), sep = "_") {
 
   for (i in seq_len(nrow(conds))) {
     row <- conds[i, , drop = FALSE]
+    # Convert each value on its own: `unlist()` on a row mixing a factor with
+    # another type would name the column by the factor's integer code.
+    values <- vapply(row, as.character, character(1))
     nm  <- paste0(outcome, sep,
-                  paste(names(row), unlist(row), sep = sep, collapse = sep))
+                  paste(names(row), values, sep = sep, collapse = sep))
+    if (nm %in% names(out)) {
+      stop("Two conditions give the same potential outcome column `", nm,
+           "`. Check `conditions` for repeated values and `sep` for a ",
+           "string that also appears in a variable name or value.",
+           call. = FALSE)
+    }
     # Create a child env so condition injections don't pollute fenv across loops
     child <- new.env(parent = fenv)
     list2env(as.list(row), envir = child)
