@@ -294,3 +294,34 @@ test_that("reveal_outcomes needs bare assignment names on the RHS", {
     "assignment variables named on the right-hand side"
   )
 })
+
+test_that("an assignment outside the data is not read inside a mask", {
+  d <- fabricate(N = 4, U = 1:4, potential_outcomes(Y ~ U + 10 * Z))
+  for (Z in list(c(1, 0, 1, 0), 1)) {
+    expect_error(fabricate(data = d, Yobs = reveal_outcomes(Y ~ Z)),
+                 "can't find the assignment variable `Z` in the data")
+    expect_error(dplyr::mutate(d, Yobs = reveal_outcomes(Y ~ Z)),
+                 "can't find the assignment variable `Z`")
+    revealed <- fabricate(data = d, Z = c(0, 1, 0, 1),
+                          Yobs = reveal_outcomes(Y ~ Z))$Yobs
+    expect_identical(revealed, c(1, 12, 3, 14))
+  }
+})
+
+test_that("reveal_outcomes outside a mask still reads the environment", {
+  Z <- c(0, 1)
+  Y_Z_0 <- c(1, 2)
+  Y_Z_1 <- c(11, 12)
+  expect_identical(reveal_outcomes(Y ~ Z), c(1, 12))
+})
+
+test_that("reveal_outcomes on no rows returns an empty vector", {
+  d <- tibble::tibble(Z = numeric(0), Y_Z_0 = numeric(0), Y_Z_1 = numeric(0))
+  expect_identical(fabricate(data = d, Yobs = reveal_outcomes(Y ~ Z))$Yobs,
+                   logical(0))
+  expect_identical(dplyr::mutate(d, Yobs = reveal_outcomes(Y ~ Z))$Yobs,
+                   logical(0))
+  expect_error(fabricate(data = d[c("Y_Z_0", "Y_Z_1")],
+                         Yobs = reveal_outcomes(Y ~ Z)),
+               "can't find the assignment variable")
+})

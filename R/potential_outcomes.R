@@ -100,7 +100,13 @@ potential_outcomes <- function(x, conditions = list(Z = c(0, 1)), sep = "_") {
 #'   potential outcome columns it reads. A factor reveals as a factor, keeping
 #'   its levels and their order, and a \code{Date} as a \code{Date}. Where the
 #'   conditions do not agree on one set of factor levels there are none to
-#'   keep, so the result is \code{character} and a warning says so.
+#'   keep, so the result is \code{character} and a warning says so. With no
+#'   rows there is no column to take a type from, and the result is
+#'   \code{logical(0)}.
+#'
+#' Inside \code{fabricate()} or a dplyr verb, the assignment variables and
+#' the potential outcomes are read only from the data, never from the
+#' environment the call was made in.
 #'
 #' @examples
 #' dat <- fabricate(
@@ -130,15 +136,41 @@ reveal_outcomes <- function(x, sep = "_") {
   env <- environment(x)
 
   # Every column is read by name from the environment the formula was written
-  # in, which inside `fabricate()` is the data mask. Pasting the names into
-  # code to evaluate, as 1.0.2 did, parsed `Y_Z_-1` as a subtraction and
+  # in, which inside `fabricate()` or dplyr is the data mask. Pasting the names
+  # into code to evaluate, as 1.0.2 did, parsed `Y_Z_-1` as a subtraction and
   # failed on `Y_Z_b c` as a syntax error.
-  read_column <- function(nm) rlang::eval_tidy(rlang::sym(nm), env = env)
+  #
+  # Inside a mask, both the assignments and the potential outcomes are read
+  # through `.data`, which looks only at the columns. Read lexically, an
+  # assignment the design never declared was found in the calling environment
+  # instead, and a scalar `Z <- 1` there revealed every unit as treated.
+  pronoun <- get0(".data", envir = env)
+  in_mask <- inherits(pronoun, "rlang_data_pronoun")
+  read_data <- function(nm) tryCatch(pronoun[[nm]], error = function(e) NULL)
+
+  read_assignment <- if (in_mask) {
+    function(nm) {
+      value <- read_data(nm)
+      if (is.null(value)) {
+        stop("reveal_outcomes() can't find the assignment variable `", nm,
+             "` in the data.\n  Create it before revealing outcomes, for ",
+             "example with declare_assignment().", call. = FALSE)
+      }
+      value
+    }
+  } else {
+    function(nm) rlang::eval_tidy(rlang::sym(nm), env = env)
+  }
 
   assign_df <- z_vars |>
     rlang::set_names() |>
-    lapply(read_column) |>
+    lapply(read_assignment) |>
     as.data.frame(check.names = FALSE)
+
+  # No units, so no column is read and none can say what type the outcome has.
+  # `logical(0)` is an empty `NA` vector, which combines with a column of any
+  # type.
+  if (nrow(assign_df) == 0L) return(logical(0))
 
   # Construct the potential outcome column name for each unit
   po_cols <- do.call(paste, c(
@@ -148,15 +180,9 @@ reveal_outcomes <- function(x, sep = "_") {
     sep = sep
   ))
 
-  # Inside a data mask (`fabricate()` or dplyr) the potential outcomes are read
-  # through `.data`, which looks only at the columns, so a global object that
-  # happens to be called `Y_Z_2` cannot stand in for a missing column.
-  pronoun <- get0(".data", envir = env)
-  read_po <- if (inherits(pronoun, "rlang_data_pronoun")) {
-    function(nm) tryCatch(pronoun[[nm]], error = function(e) NULL)
-  } else {
-    function(nm) get0(nm, envir = env)
-  }
+  # A global object that happens to be called `Y_Z_2` cannot stand in for a
+  # missing column either.
+  read_po <- if (in_mask) read_data else function(nm) get0(nm, envir = env)
 
   unique_cols <- unique(po_cols)
   po_list <- lapply(rlang::set_names(unique_cols), read_po)

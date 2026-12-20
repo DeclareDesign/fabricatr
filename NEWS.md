@@ -4,6 +4,10 @@
 
 * `potential_outcomes()` refuses conditions that would give two columns the same name, such as a repeated value, rather than keeping only the last.
 
+* Inside `fabricate()` or a dplyr verb, `reveal_outcomes()` reads the assignment variables only from the data, as it already did the potential outcomes. An assignment the design never created was looked up in the calling environment instead, so a leftover `Z <- 1` revealed every unit's treated outcome without any error. It is now an error naming the missing variable. Called outside a data mask, `reveal_outcomes()` still reads the environment.
+
+* `reveal_outcomes()` on zero rows returns `logical(0)` rather than failing to find a column named `Y_Z_`, so a design whose sampling step keeps no units draws an empty table.
+
 # fabricatr 2.0.0
 
 fabricatr 2.0.0 is a rewrite of the package on dplyr, tibble, purrr, and rlang, with the same exported functions as 1.0.2. The vignette `vignette("fabricatr2.0")` walks through every difference; the list below is the summary.
